@@ -231,6 +231,10 @@ async function cmdCheck(args: string[]): Promise<void> {
 				console.error(`Error: --fail-on expects one of ${FAIL_ON_VALUES.join(', ')}, got ${value === undefined ? 'nothing' : `"${value}"`}`)
 				process.exit(1)
 			}
+			if (failOn !== undefined && failOn !== value) {
+				console.error(`Error: --fail-on given twice with different values ("${failOn}" and "${value}")`)
+				process.exit(1)
+			}
 			failOn = value
 		} else if (args[i] === '--files' || args[i]?.startsWith('--files=')) {
 			const collected: string[] = []
@@ -308,7 +312,7 @@ async function cmdCheck(args: string[]): Promise<void> {
 		// Exit from the write callback: process.exit() right after a large piped write can truncate the JSON.
 		process.stdout.write(JSON.stringify(report) + '\n', (err) => {
 			if (err) {
-				console.error(`Error: could not write the JSON report to stdout: ${err.message}`)
+				console.error(`Error: could not write the JSON report to stdout: ${String(err)}`)
 				process.exit(1)
 			}
 			process.exit(exitCodeFor(report, effectiveFailOn))
@@ -344,6 +348,11 @@ async function cmdCheck(args: string[]): Promise<void> {
 		}
 		const breakdown = parts.length > 0 ? `  (${parts.join(', ')})` : ''
 		console.log(`${totalViolations} violation${totalViolations === 1 ? '' : 's'}${breakdown}${filesSuffix}`)
+	}
+
+	// Make the gate explicit: infos are printed but silently not failing would surprise a CI author.
+	if (effectiveFailOn === 'warning' && report.infos > 0) {
+		console.error(`[note] ${report.infos} info finding${report.infos === 1 ? '' : 's'} not counted in the exit code. Use --fail-on info to fail on them.`)
 	}
 
 	process.exit(exitCodeFor(report, effectiveFailOn))
