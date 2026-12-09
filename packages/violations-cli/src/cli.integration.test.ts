@@ -152,4 +152,37 @@ describe('violations CLI integration', () => {
 		assert.equal(code, 1, `Expected exit 1 for unknown cli subcommand, got ${code}`)
 		assert.ok(stderr.includes('[fail]'), `Expected [fail] in stderr, got: ${JSON.stringify(stderr)}`)
 	})
+
+	describe('check --json / --fail-on', () => {
+		// No config: default rules apply. An em-dash in a .ts file yields one shared/no-em-dash finding.
+		const project = mkdtempSync(join(tmpdir(), 'violations-check-json-'))
+		writeFileSync(join(project, 'a.ts'), '// a \u2014 b\nexport const x = 1\n')
+		after(() => rmSync(project, { recursive: true, force: true }))
+
+		it('--json prints findings with severity and exits 0 whatever the count', async () => {
+			const { code, stdout } = await runCli(['check', '--json'], undefined, project)
+			assert.equal(code, 0, stdout)
+			const report = JSON.parse(stdout) as { findings: Array<{ ruleId: string; severity: string; line: number; file: string; message: string }>; errors: number; warnings: number; infos: number }
+			assert.equal(report.findings.length, 1)
+			assert.equal(report.findings[0].ruleId, 'shared/no-em-dash')
+			assert.equal(report.findings[0].line, 1)
+			assert.equal(report.warnings + report.errors + report.infos, 1)
+		})
+
+		it('--json --fail-on gates on the severity, text mode gates on error/warning by default', async () => {
+			const { stdout } = await runCli(['check', '--json'], undefined, project)
+			const severity = (JSON.parse(stdout) as { findings: Array<{ severity: string }> }).findings[0].severity
+			const infoOnly = severity === 'info'
+			const failOnInfo = await runCli(['check', '--json', '--fail-on', 'info'], undefined, project)
+			assert.equal(failOnInfo.code, 1)
+			const text = await runCli(['check'], undefined, project)
+			assert.equal(text.code, infoOnly ? 0 : 1, text.stdout)
+		})
+
+		it('--fail-on rejects an unknown severity with exit 1 and the accepted values', async () => {
+			const { code, stderr } = await runCli(['check', '--fail-on', 'fatal'], undefined, project)
+			assert.equal(code, 1)
+			assert.match(stderr, /--fail-on expects one of error, warning, info/)
+		})
+	})
 })

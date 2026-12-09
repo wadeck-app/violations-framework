@@ -16,7 +16,8 @@ import { run } from './runner.js'
 import { writeReports } from './report.js'
 import { compileIfNeeded, typeCheck } from './compiler.js'
 import { selfCheck } from './selfCheck.js'
-import type { RuleResult, ViolationsConfig } from '@wadeck-app/violations-rules'
+import type { RuleResult, Severity, ViolationsConfig } from '@wadeck-app/violations-rules'
+import { buildReport, exitCodeFor, FAIL_ON_VALUES, isSeverity } from './check-report.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -64,10 +65,11 @@ Concepts:
             Rules come from @wadeck-app/violations-rules or local .violations/rules/
   config    .violations/config.ts in cwd - defines which rules are enabled and their options
             If absent, check runs with auto-detected defaults (warns on stderr)
-  check     Runs enabled rules; exit code equals the number of violations found
+  check     Runs enabled rules; exit code equals the number of error/warning findings
+            (info findings never fail the run unless --fail-on info)
 
 Usage:
-  violations check [--staged] [--files <path> [<path> ...]]
+  violations check [--staged] [--files <path> [<path> ...]] [--json] [--fail-on <severity>]
                               Scan files against all enabled rules
                               --staged: only git-staged files (git diff --cached)
                               --files:  file paths to check - comma-separated
@@ -76,6 +78,15 @@ Usage:
                                         paths resolve against the project root.
                                         Any path that does not exist errors out
                                         instead of silently checking 0 files.
+                              --json:   print one JSON object on stdout instead of text:
+                                        { findings: [{ file, line, ruleId, severity,
+                                        message }], errors, warnings, infos }.
+                                        Exits 0 whenever the run completed, whatever
+                                        the findings; gate with --fail-on.
+                              --fail-on <error|warning|info>: exit with the number of
+                                        findings at that severity or worse (max 254).
+                                        Default: "warning" without --json (errors and
+                                        warnings gate, infos do not), none with --json.
 
   violations test [--rule <id>] [--local]
                               Run rule unit tests
@@ -99,12 +110,13 @@ Usage:
 Check output format (one line per violation):
   <file>:<line>  <message>  [<ruleId>]
   e.g.  src/foo.ts:12  Unsafe cast  [no-unsafe-type-cast]
-  Summary: "N violations (X errors, Y warnings)" or "[ok] 0 violations"
+  Summary: "N violations (X errors, Y warnings, Z info)" or "[ok] 0 violations"
 
 Exit codes:
-  0   ok (no violations)
-  1   error (config/runtime failure)
-  N   number of violations found by check (min 1, max 254)
+  0   ok (no gating findings; always 0 with --json unless --fail-on is given)
+  1   error (config/runtime failure) - also what exactly 1 gating finding returns,
+      so with --json read the JSON on stdout (printed only when the run completed)
+  N   number of gating findings found by check (min 1, max 254)
 
 Environment variables:
   VIOLATIONS_CONFIG_DIR   Override config directory (default: ~/.config/violations)
@@ -205,10 +217,21 @@ async function cmdCheck(args: string[]): Promise<void> {
 
 	let staged = false
 	let files: string[] | undefined
+	let json = false
+	let failOn: Severity | undefined
 
 	for (let i = 0; i < args.length; i++) {
 		if (args[i] === '--staged') {
 			staged = true
+		} else if (args[i] === '--json') {
+			json = true
+		} else if (args[i] === '--fail-on' || args[i]?.startsWith('--fail-on=')) {
+			const value = args[i].startsWith('--fail-on=') ? args[i].slice('--fail-on='.length) : args[++i]
+			if (value === undefined || !isSeverity(value)) {
+				console.error(`Error: --fail-on expects one of ${FAIL_ON_VALUES.join(', ')}, got ${value === undefined ? 'nothing' : `"${value}"`}`)
+				process.exit(1)
+			}
+			failOn = value
 		} else if (args[i] === '--files' || args[i]?.startsWith('--files=')) {
 			const collected: string[] = []
 			if (args[i]?.startsWith('--files=')) {
@@ -276,6 +299,23 @@ async function cmdCheck(args: string[]): Promise<void> {
 	const results = await run({ projectRoot, staged, files, overrideConfig })
 	await writeReports(dotViolationsDir, results)
 
+	const report = buildReport(results)
+	// Text mode gates on errors and warnings by default so info-only findings never fail a run.
+	// --json gates on nothing by default: the caller reads the JSON.
+	const effectiveFailOn: Severity | undefined = failOn ?? (json ? undefined : 'warning')
+
+	if (json) {
+		// Exit from the write callback: process.exit() right after a large piped write can truncate the JSON.
+		process.stdout.write(JSON.stringify(report) + '\n', (err) => {
+			if (err) {
+				console.error(`Error: could not write the JSON report to stdout: ${err.message}`)
+				process.exit(1)
+			}
+			process.exit(exitCodeFor(report, effectiveFailOn))
+		})
+		return
+	}
+
 	const { lines, errors, warnings } = formatViolations(results)
 	const totalViolations = results.reduce((s, r) => s + r.counts.violations, 0)
 
@@ -306,7 +346,7 @@ async function cmdCheck(args: string[]): Promise<void> {
 		console.log(`${totalViolations} violation${totalViolations === 1 ? '' : 's'}${breakdown}${filesSuffix}`)
 	}
 
-	process.exit(Math.min(totalViolations, 254))
+	process.exit(exitCodeFor(report, effectiveFailOn))
 }
 
 // ---------------------------------------------------------------------------
