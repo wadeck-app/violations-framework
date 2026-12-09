@@ -172,11 +172,14 @@ describe('violations CLI integration', () => {
 		it('--json --fail-on gates on the severity, text mode gates on error/warning by default', async () => {
 			const { stdout } = await runCli(['check', '--json'], undefined, project)
 			const severity = (JSON.parse(stdout) as { findings: Array<{ severity: string }> }).findings[0].severity
-			const infoOnly = severity === 'info'
+			// Pinned on purpose: if shared/no-em-dash changes severity, update this fixture rather than letting the expectation float.
+			assert.equal(severity, 'warning', 'fixture rule shared/no-em-dash is expected to be a warning')
 			const failOnInfo = await runCli(['check', '--json', '--fail-on', 'info'], undefined, project)
 			assert.equal(failOnInfo.code, 1)
+			const failOnError = await runCli(['check', '--json', '--fail-on', 'error'], undefined, project)
+			assert.equal(failOnError.code, 0, 'a warning must not gate --fail-on error')
 			const text = await runCli(['check'], undefined, project)
-			assert.equal(text.code, infoOnly ? 0 : 1, text.stdout)
+			assert.equal(text.code, 1, text.stdout)
 		})
 
 		it('--fail-on rejects an unknown severity with exit 1 and the accepted values', async () => {
