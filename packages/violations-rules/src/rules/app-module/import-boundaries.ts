@@ -7,7 +7,8 @@ export type Config = Record<never, never>
 
 // src/commons is shared with the browser-side dsl-components: no Node builtins there, nor in the
 // browser-side src/dsl-scenarios. And the folders may not reach into each other (see FORBIDDEN_FOLDER_IMPORTS,
-// the same table as app-core): backend and dsl-components never import each other, dsl-scenarios never imports
+// the same table as app-core): backend and dsl-components never import each other, dsl-forks imports neither
+// them nor dsl-scenarios, backend and commons never import a fork, dsl-scenarios never imports
 // backend (it may import commons and dsl-components), and commons imports none of them.
 // Mirrors `app-core-cli check`.
 export const rule: Rule<Config> = {

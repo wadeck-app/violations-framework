@@ -37,8 +37,8 @@ async function rulesFail(root: string): Promise<string[]> {
 }
 
 describe('app-module rules agree with the `app-core-cli check` verdicts', () => {
-  it('has 38 scenarios', () => {
-    assert.equal(PARITY_SCENARIOS.length, 38)
+  it('has 46 scenarios', () => {
+    assert.equal(PARITY_SCENARIOS.length, 46)
   })
 
   for (const scenario of PARITY_SCENARIOS) {

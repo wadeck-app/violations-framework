@@ -7,7 +7,7 @@ import { join, relative, sep } from 'node:path'
 // scanning: the CLI is a bin-only package and these rules must run without it.
 // layout-parity.test.ts pins the expected verdict of the reference modules, so a drift is visible.
 
-export const SRC_DIRS = ['backend', 'dsl-views', 'dsl-components', 'dsl-scenarios', 'commons'] as const
+export const SRC_DIRS = ['backend', 'dsl-views', 'dsl-components', 'dsl-forks', 'dsl-scenarios', 'commons'] as const
 export type SrcDir = (typeof SRC_DIRS)[number]
 
 // Entry of the browser mock backends (since app-core 2026.11.28-252); required when the folder has files.
@@ -23,9 +23,10 @@ export const EXCLUDED_FOLDERS = [OUTPUT_DIR, '.app-core-dev', 'node_modules', '.
 
 // Which source folder may not import which.
 export const FORBIDDEN_FOLDER_IMPORTS: Record<SrcDir, SrcDir[]> = {
-  backend: ['dsl-components', 'dsl-scenarios'],
-  commons: ['backend', 'dsl-components', 'dsl-scenarios'],
+  backend: ['dsl-components', 'dsl-forks', 'dsl-scenarios'],
+  commons: ['backend', 'dsl-components', 'dsl-forks', 'dsl-scenarios'],
   'dsl-components': ['backend', 'dsl-scenarios'],
+  'dsl-forks': ['backend', 'dsl-components', 'dsl-scenarios'],
   'dsl-scenarios': ['backend'],
   'dsl-views': [],
 }

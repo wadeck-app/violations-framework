@@ -4,7 +4,7 @@ import { importSpecifiers, isReactSpecifier, moduleRootOf, srcFolderOf } from '.
 
 export type Config = Record<never, never>
 
-// React lives only in src/dsl-components (built into the module's dsl-lib). JSX files (.tsx/.jsx) are
+// React lives only in src/dsl-components and src/dsl-forks (built into the module's dsl-lib). JSX files (.tsx/.jsx) are
 // forbidden everywhere else under src, and src/backend and src/commons must not import react/react-dom.
 // Mirrors `app-core-cli check`; test files are not exempt there either.
 export const rule: Rule<Config> = {
@@ -34,8 +34,8 @@ export const rule: Rule<Config> = {
         continue
       }
 
-      if (/\.[jt]sx$/.test(file) && folder !== 'dsl-components' && folder !== 'dsl-views') {
-        violations.push({ file, line: 1, message: `JSX files are only allowed in src/dsl-components, found one in src/${folder}. Move the component there, or rename the file to .ts/.js if it has no JSX.` })
+      if (/\.[jt]sx$/.test(file) && folder !== 'dsl-components' && folder !== 'dsl-forks' && folder !== 'dsl-views') {
+        violations.push({ file, line: 1, message: `JSX files are only allowed in src/dsl-components and src/dsl-forks, found one in src/${folder}. Move the component there, or rename the file to .ts/.js if it has no JSX.` })
       }
       if (folder === 'backend' || folder === 'commons') {
         for (const { spec, line } of importSpecifiers(readFileSync(file, 'utf-8'))) {
