@@ -11,6 +11,8 @@ export type Config = Record<never, never>
 const ROOT_DIRS = new Set(['src', OUTPUT_DIR, 'node_modules'])
 const ROOT_FILES = new Set(['manifest.json', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock'])
 const ROOT_FILE_PATTERNS = [/^README(\..+)?$/i, /^LICENSE(\..+)?$/i, /^CHANGELOG(\..+)?$/i, /^tsconfig(\..+)?\.json$/, /\.config\.(?:[cm]?[jt]s|json)$/]
+// The one file allowed directly under src/: response types of http sources (typed binding check). Mirrors app-core-cli check.
+const SRC_ROOT_FILE = 'dsl-types.ts'
 const VIEW_EXTENSIONS = new Set(['.yaml', '.yml', '.json'])
 
 function isRootEntryAllowed(name: string, isDirectory: boolean): boolean {
@@ -57,7 +59,10 @@ export const rule: Rule<Config> = {
       }
       for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
         if (!entry.isDirectory()) {
-          violations.push({ file: join(srcDir, entry.name), line: 1, message: `files are not allowed directly under src/. Move it into one of src/${SRC_DIRS.join(', src/')}.` })
+          if (entry.name === SRC_ROOT_FILE) {
+            continue
+          }
+          violations.push({ file: join(srcDir, entry.name), line: 1, message: `files are not allowed directly under src/ (only src/dsl-types.ts is). Move it into one of src/${SRC_DIRS.join(', src/')}.` })
         } else if (!(SRC_DIRS as readonly string[]).includes(entry.name)) {
           violations.push({ file: join(srcDir, entry.name), line: 1, message: `"${entry.name}" is not a known source folder. Use only ${SRC_DIRS.join(', ')} under src/ (shared code goes to src/commons).` })
         }

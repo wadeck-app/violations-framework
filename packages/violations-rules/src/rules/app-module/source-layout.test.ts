@@ -40,6 +40,11 @@ describe('app-module/source-layout', () => {
     assert.equal((await run({ 'src/utils/a.ts': 'export {};\n', 'src/loose.ts': 'export {};\n' })).length, 2)
   })
 
+  it('accepts src/dsl-types.ts but no other loose file under src', async () => {
+    assert.equal((await run({ 'src/dsl-types.ts': 'export {};\n' })).length, 0)
+    assert.equal((await run({ 'src/dsl-types.ts': 'export {};\n', 'src/dsl-types.d.ts': 'export {};\n' })).length, 1)
+  })
+
   it('flags a missing src folder', async () => {
     const violations = await run({ 'src/backend/index.ts': null, 'src/dsl-views/page.yaml': null })
     assert.equal(violations.length, 1)

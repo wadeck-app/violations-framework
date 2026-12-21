@@ -64,6 +64,8 @@ export const PARITY_SCENARIOS: ParityScenario[] = [
   { name: 'backend imports scenarios', fails: true, files: { 'src/backend/index.ts': "import '../dsl-scenarios/index.js';\nexport default () => {};\n" } },
   { name: 'commons imports scenarios', fails: true, files: { 'src/commons/a.ts': "import { y } from '../dsl-scenarios/y.js';\nexport { y };\n" } },
   { name: 'dsl-components imports scenarios', fails: true, files: { 'src/dsl-components/x.ts': "import { y } from '../dsl-scenarios/y.js';\nexport { y };\n" } },
+  { name: 'src/dsl-types.ts is the one file allowed directly under src', fails: false, files: { 'src/dsl-types.ts': 'export interface Row { id: string }\n' } },
+  { name: 'another file directly under src fails', fails: true, files: { 'src/dsl-types.d.ts': 'export {};\n' } },
   { name: 'valid dsl-forks (tsx, react and commons allowed)', fails: false, files: { 'src/commons/a.ts': 'export const a = 1;\n', 'src/dsl-forks/Chart.tsx': "import { useState } from 'react';\nimport { a } from '../commons/a.js';\nexport const Chart = () => useState(a);\n" } },
   { name: 'dsl-components imports a fork (allowed: business components wrap forks)', fails: false, files: { 'manifest.json': manifestWith({ dslLib: { shared: { react: '^19' } } }), 'src/dsl-components/index.ts': "import { Chart } from '../dsl-forks/Chart.js';\nexport default [Chart];\n" } },
   { name: 'fork imports dsl-components', fails: true, files: { 'src/dsl-forks/Chart.ts': "import { x } from '../dsl-components/x.js';\nexport { x };\n" } },
