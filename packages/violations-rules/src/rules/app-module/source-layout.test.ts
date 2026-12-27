@@ -45,6 +45,10 @@ describe('app-module/source-layout', () => {
     assert.equal((await run({ 'src/dsl-types.ts': 'export {};\n', 'src/dsl-types.d.ts': 'export {};\n' })).length, 1)
   })
 
+  it('allows markdown files under src and src/dsl-views', async () => {
+    assert.equal((await run({ 'src/README.md': '# x\n', 'src/dsl-views/README.md': '# y\n' })).length, 0)
+  })
+
   it('flags a missing src folder', async () => {
     const violations = await run({ 'src/backend/index.ts': null, 'src/dsl-views/page.yaml': null })
     assert.equal(violations.length, 1)

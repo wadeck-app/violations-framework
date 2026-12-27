@@ -126,6 +126,12 @@ describe('violations CLI integration', () => {
 		assert.ok(stderr.includes('dev build'), `Expected the dev-build refusal, got: ${JSON.stringify(stderr)}`)
 	})
 
+	it('top-level update is an alias of cli update (dev-build refusal, exit 1)', async () => {
+		const { code, stderr } = await runCli(['update'])
+		assert.equal(code, 1)
+		assert.ok(stderr.includes('dev build'), `Expected the dev-build refusal, got: ${JSON.stringify(stderr)}`)
+	})
+
 	it('unknown top-level command exits 1', async () => {
 		const { code, stderr } = await runCli(['completely-unknown-xyz'])
 		assert.equal(code, 1, `Expected exit 1 for unknown command, got ${code}`)

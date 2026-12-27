@@ -103,7 +103,8 @@ Usage:
   violations cache clear      Delete .violations/.cache/ (forces recompile on next run)
 
   violations cli self-check   Validate installation and bundle integrity
-  violations cli update       Run a foreground update to the latest published version
+  violations update           Run a foreground update to the latest published version
+  violations cli update       Same as "violations update"
   violations cli logs [--follow]
                               Print (or tail) today's invocation log
 
@@ -878,6 +879,20 @@ async function main(): Promise<void> {
 	const userConfig = loadUserConfig(configDir)
 	const bundlePath = process.env['LAUNCHER_BUNDLE_OVERRIDE'] ?? fileURLToPath(import.meta.url)
 
+	// Shared by `violations update` and `violations cli update`.
+	const runForegroundUpdate = async (rawArgs: string[]): Promise<void> => {
+		if (!isReleaseVersion(VERSION)) {
+			process.stderr.write(`[fail] ${devBuildRefusalMessage('violations', VERSION)}\n`)
+			process.exit(1)
+		}
+		const updaterPath = join(dirname(bundlePath), 'violations-updater.cjs')
+		if (!existsSync(updaterPath)) {
+			process.stderr.write('[fail] updater not found (dev mode?)\n')
+			process.exit(1)
+		}
+		await cliUpdateCommand(updaterPath, '@wadeck-app/violations-cli', { rawArgs })
+	}
+
 	if (argv[0] === '--version' || argv[0] === '-V') {
 		console.log(VERSION)
 		process.exit(0)
@@ -934,6 +949,9 @@ async function main(): Promise<void> {
 				process.stderr.write(`[fail] Unknown subcommand: cache ${sub ?? ''}\nRun: violations cache --help\n`)
 				process.exit(1)
 			}
+		} else if (command === 'update') {
+			// Top-level alias for `violations cli update`
+			await runForegroundUpdate(rest)
 		} else if (command === 'logs') {
 			// Top-level alias for `violations cli logs`
 			warnUnknownArgs(rest, ['--follow', '-f'], 'violations logs')
@@ -951,16 +969,7 @@ async function main(): Promise<void> {
 				warnUnknownArgs(rest.slice(1), [], 'violations cli self-check')
 				await cmdCliSelfCheck()
 			} else if (sub === 'update') {
-				if (!isReleaseVersion(VERSION)) {
-					process.stderr.write(`[fail] ${devBuildRefusalMessage('violations', VERSION)}\n`)
-					process.exit(1)
-				}
-				const updaterPath = join(dirname(bundlePath), 'violations-updater.cjs')
-				if (!existsSync(updaterPath)) {
-					process.stderr.write('[fail] updater not found (dev mode?)\n')
-					process.exit(1)
-				}
-				await cliUpdateCommand(updaterPath, '@wadeck-app/violations-cli', { rawArgs: rest.slice(1) })
+				await runForegroundUpdate(rest.slice(1))
 			} else if (sub === 'logs') {
 				const subArgs = rest.slice(1)
 				warnUnknownArgs(subArgs, ['--follow', '-f'], 'violations cli logs')

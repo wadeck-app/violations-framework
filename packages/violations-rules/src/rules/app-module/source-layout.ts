@@ -14,6 +14,8 @@ const ROOT_FILE_PATTERNS = [/^README(\..+)?$/i, /^LICENSE(\..+)?$/i, /^CHANGELOG
 // The one file allowed directly under src/: response types of http sources (typed binding check). Mirrors app-core-cli check.
 const SRC_ROOT_FILE = 'dsl-types.ts'
 const VIEW_EXTENSIONS = new Set(['.yaml', '.yml', '.json'])
+// Markdown (README, notes) is allowed everywhere in a module (app-core-cli D-MD-ALLOWED).
+const isMarkdown = (name: string): boolean => extname(name).toLowerCase() === '.md'
 
 function isRootEntryAllowed(name: string, isDirectory: boolean): boolean {
   // Dot entries (.gitignore, .app-core-dev, .github, ...) are always allowed.
@@ -59,10 +61,10 @@ export const rule: Rule<Config> = {
       }
       for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
         if (!entry.isDirectory()) {
-          if (entry.name === SRC_ROOT_FILE) {
+          if (entry.name === SRC_ROOT_FILE || isMarkdown(entry.name)) {
             continue
           }
-          violations.push({ file: join(srcDir, entry.name), line: 1, message: `files are not allowed directly under src/ (only src/dsl-types.ts is). Move it into one of src/${SRC_DIRS.join(', src/')}.` })
+          violations.push({ file: join(srcDir, entry.name), line: 1, message: `files are not allowed directly under src/ (only src/dsl-types.ts and *.md are). Move it into one of src/${SRC_DIRS.join(', src/')}.` })
         } else if (!(SRC_DIRS as readonly string[]).includes(entry.name)) {
           violations.push({ file: join(srcDir, entry.name), line: 1, message: `"${entry.name}" is not a known source folder. Use only ${SRC_DIRS.join(', ')} under src/ (shared code goes to src/commons).` })
         }
@@ -72,11 +74,11 @@ export const rule: Rule<Config> = {
       if (isDir(viewsDir)) {
         for (const file of listFiles(viewsDir)) {
           const ext = extname(file).toLowerCase()
-          if (!VIEW_EXTENSIONS.has(ext)) {
+          if (!VIEW_EXTENSIONS.has(ext) && !isMarkdown(file)) {
             violations.push({
               file,
               line: 1,
-              message: `only .yaml, .yml and .json files are allowed in src/dsl-views, got "${ext || '(no extension)'}". Move code to src/dsl-components (React) or src/backend.`,
+              message: `only .yaml, .yml, .json and .md files are allowed in src/dsl-views, got "${ext || '(no extension)'}". Move code to src/dsl-components (React) or src/backend.`,
             })
           }
         }

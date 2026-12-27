@@ -36,7 +36,7 @@ violations <command> [options]
 | `config validate` | Validate `.violations/config.ts` |
 | `cache clear` | Clear the local rule compilation cache |
 | `cli self-check` | Validate installation |
-| `cli update` | Apply a pending update immediately |
+| `update` (alias `cli update`) | Update the global install to the latest published version now |
 
 Rules are configured in `.violations/config.ts` at the project root.
 
@@ -48,7 +48,7 @@ Config dir: `~/.config/violations/` (override: `VIOLATIONS_CONFIG_DIR` env)
 
 ## Update
 
-Auto-updates in background on every invocation. Manual: `violations cli update`
+Auto-updates in background on every invocation. Manual: `violations update`
 
 ## Versioning
 
