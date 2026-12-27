@@ -101,6 +101,7 @@ Rules receive pre-filtered `files[]` - never call `walk()` inside a rule.
 
 ## Key design decisions
 
+- **Rule folders are not subdivided** - rule id `<tag>/<name>` is the import path `@wadeck-app/violations-rules/rules/<id>` (package `exports`, `runner.ts`); sub-folders would break published paths. One folder per tag, a README in each.
 - **`tags: string`** (not array) - AND logic for activation; declare only the most-specific tag (`react` implies `ts`, `unity` implies `cs`).
 - **`$scope` was dropped** - use `$scopeAdd` to extend and `$exclude` to punch holes. Full replacement creates blind spots.
 - **TypeScript compiler API** (not esbuild) in `engine/compiler.ts` - gives real type-checking of local `.ts` rules, not just transpilation.
