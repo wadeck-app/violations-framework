@@ -37,6 +37,7 @@ type RuleConfigMap = {
   'shared/no-french':                           { extraWords?: string[] }
   'shared/partial-impl-flag':                   Record<never, never>
   'shared/readme-system-length':                { maxLines?: number }
+  'shared/no-duplicate-code':                   { minLines?: number; similarity?: number }
   'shared/no-dead-suppress':                    { activeRuleIds: string[] }
   'shared/no-out-of-repo-path':                 Record<never, never>
   'shared/no-workspace-shadow':                 Record<never, never>
