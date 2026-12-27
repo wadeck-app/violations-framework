@@ -12,12 +12,12 @@ import { readChannelFromConfig } from '@wadeck-app/shared-cli/ChannelConfig'
 import { loadUserConfig } from './config.js'
 import { VERSION } from './version.js'
 import { isReleaseVersion, devBuildRefusalMessage } from '@wadeck-app/shared-cli/ReleaseVersion'
-import { run } from './runner.js'
-import { writeReports } from './report.js'
-import { compileIfNeeded, typeCheck } from './compiler.js'
+import { run } from './engine/runner.js'
+import { writeReports } from './reporting/report.js'
+import { compileIfNeeded, typeCheck } from './engine/compiler.js'
 import { selfCheck } from './selfCheck.js'
 import type { RuleResult, Severity, ViolationsConfig } from '@wadeck-app/violations-rules'
-import { buildReport, exitCodeFor, FAIL_ON_VALUES, isSeverity } from './check-report.js'
+import { buildReport, exitCodeFor, FAIL_ON_VALUES, isSeverity } from './reporting/check-report.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

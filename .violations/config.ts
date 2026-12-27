@@ -14,7 +14,7 @@ export default {
     'shared/no-em-dash': {
       // runner.test.ts writes a file containing an em-dash to test the no-em-dash rule
       $exclude: [
-        'packages/violations-cli/src/runner.test.ts',
+        'packages/violations-cli/src/engine/runner.test.ts',
       ],
     },
     'shared/no-french': {
@@ -27,7 +27,7 @@ export default {
     'shared/no-dead-suppress': {
       $exclude: [
         'packages/violations-rules/src/rules/shared/no-dead-suppress.test.ts',
-        'packages/violations-cli/src/runner.test.ts',
+        'packages/violations-cli/src/engine/runner.test.ts',
         'packages/violations-rules/src/rules/violations-meta/no-inline-suppress.test.ts',
       ],
     },
@@ -46,7 +46,7 @@ export default {
         'packages/violations-rules/src/rules/shared/no-french.test.ts',
         'docs/**',
         'packages/violations-cli/src/cli.ts',
-        'packages/violations-cli/src/compiler.ts',
+        'packages/violations-cli/src/engine/compiler.ts',
       ],
     },
     'shared/readme-system-length': {
@@ -104,8 +104,8 @@ export default {
     // literals as part of rule implementations or test fixtures (false positives).
     'violations-meta/no-inline-suppress': {
       $exclude: [
-        'packages/violations-cli/src/runner.test.ts',
-        'packages/violations-cli/src/suppress.ts',
+        'packages/violations-cli/src/engine/runner.test.ts',
+        'packages/violations-cli/src/engine/suppress.ts',
         'packages/violations-rules/src/rules/cs/no-redundant-fqn.ts',
         'packages/violations-rules/src/rules/shared/no-dead-suppress.ts',
         'packages/violations-rules/src/rules/shared/no-dead-suppress.test.ts',

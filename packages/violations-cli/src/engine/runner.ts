@@ -20,7 +20,12 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 
 async function getFrameworkVersion(): Promise<string> {
 	try {
-		const pkgPath = join(__dirname, '..', 'package.json')
+		// Nearest package.json above this file: the package root from dist/engine (tsc) as from dist-bundle (bundle).
+		let pkgDir = __dirname
+		while (!existsSync(join(pkgDir, 'package.json')) && dirname(pkgDir) !== pkgDir) {
+			pkgDir = dirname(pkgDir)
+		}
+		const pkgPath = join(pkgDir, 'package.json')
 		const raw = await readFile(pkgPath, 'utf8')
 		const pkg = JSON.parse(raw) as { version: string }
 		return pkg.version
