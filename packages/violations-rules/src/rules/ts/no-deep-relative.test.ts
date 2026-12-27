@@ -68,6 +68,31 @@ describe('ts/no-deep-relative', () => {
     }
   })
 
+  it('allows package subpath (#) imports', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'violations-no-deep-relative-'))
+    try {
+      const file = join(dir, 'test.ts')
+      await writeFile(file, `import { foo } from '#storage/foo.js'\n`)
+      assert.equal((await rule.check([file], {})).length, 0)
+    } finally {
+      await rm(dir, { recursive: true })
+    }
+  })
+
+  it('message suggests the # imports setup, not @/ aliases', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'violations-no-deep-relative-'))
+    try {
+      const file = join(dir, 'test.ts')
+      await writeFile(file, `import { foo } from '../../utils/foo'\n`)
+      const [violation] = await rule.check([file], {})
+      assert.match(violation!.message, /#<folder>/)
+      assert.match(violation!.message, /customConditions/)
+      assert.match(violation!.message, /ssr\.resolve\.conditions/)
+    } finally {
+      await rm(dir, { recursive: true })
+    }
+  })
+
   it('returns empty array for empty files list', async () => {
     const violations = await rule.check([], {})
     assert.equal(violations.length, 0)
