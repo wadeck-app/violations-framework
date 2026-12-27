@@ -43,19 +43,21 @@ packages/
       react/               <- React/TSX rules
       tailwind/            <- Tailwind CSS rules
       violations-meta/     <- rules about the violations system itself
-    index.ts               <- re-exports types + allRules array
+    public-api.ts          <- re-exports types + allRules array
   violations-cli/src/
     cli.ts                 <- binary entry point (violations check/test/rules/config/cache)
-    runner.ts              <- orchestrator: loads config, resolves rules, runs checks
-    compiler.ts            <- TypeScript compiler API: on-demand compile of local .ts rules
-    suppress.ts            <- isSuppressed() - three suppress styles
-    walk.ts                <- file tree walker with glob exclude support
-    report.ts              <- writes .violations/.reports/
+    engine/runner.ts       <- orchestrator: loads config, resolves rules, runs checks
+    engine/compiler.ts     <- TypeScript compiler API: on-demand compile of local .ts rules
+    engine/suppress.ts     <- isSuppressed() - three suppress styles
+    engine/walk.ts         <- file tree walker with glob exclude support
+    reporting/report.ts    <- writes .violations/.reports/
 .violations/
   config.ts                <- this repo's own violations config (self-application)
 ci/scripts/
   compute-version.sh       <- produces 1.0.YYYYMMDD-HHMMSS-BUILD-SHA
 ```
+
+Where things are: `CODEMAP.md` (concept -> path) and a `README.md` in every folder. New code goes in the matching category folder (CLI: `engine/` runs rules, `reporting/` prints results); update the folder README when adding a file.
 
 ---
 
@@ -91,7 +93,7 @@ export const rule: Rule<Config> = {
 ```
 
 2. Create `<id>.test.ts` next to it - at minimum one true-positive and one true-negative using `node:test`.
-3. Export from `src/rules/index.ts` and add to `allRules`.
+3. Export from `src/rules/all-rules.ts` and add to `allRules`.
 
 Rules receive pre-filtered `files[]` - never call `walk()` inside a rule.
 
@@ -101,7 +103,7 @@ Rules receive pre-filtered `files[]` - never call `walk()` inside a rule.
 
 - **`tags: string`** (not array) - AND logic for activation; declare only the most-specific tag (`react` implies `ts`, `unity` implies `cs`).
 - **`$scope` was dropped** - use `$scopeAdd` to extend and `$exclude` to punch holes. Full replacement creates blind spots.
-- **TypeScript compiler API** (not esbuild) in `compiler.ts` - gives real type-checking of local `.ts` rules, not just transpilation.
+- **TypeScript compiler API** (not esbuild) in `engine/compiler.ts` - gives real type-checking of local `.ts` rules, not just transpilation.
 - **`Record<never, never>`** as default Config generic - avoids index signature conflict that `Record<string, never>` causes in `RuleOverride` intersection.
 - **Reports go in `.violations/.reports/`** - gitignored via `.violations/.gitignore`, never in project root.
 - **Only GitHub Packages releases auto-update** - `@wadeck-app/shared-cli/ReleaseVersion` (`isReleaseVersion`, also enforced by `UpdateManager.scheduleBackgroundUpdate` when given the version) accepts only the CI-stamped CalVer `YYYY.MM.DD-BBB-hash8`; any other version (`0.1.0`, local HHMMSS bundle) is a dev build. Dev builds skip the background update, and `cli update` and `violations-updater.cjs` exit 1 with a message. Stable semver releases (`1.2.0`) are never published, so they are deliberately not supported. Reason: an interrupted `npm install -g` uninstalls the global CLI (incident 2026-10-24).
