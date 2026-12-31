@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { join, relative, sep } from 'node:path'
+import { stripComments } from '../shared/strip-comments.js'
 
 // Shared by the app-module/* rules. Replicates the layout verdicts of `app-core-cli check`
 // (app-core: packages/app-core-cli/src/check.ts, the authoritative implementation) with plain text
@@ -81,11 +82,7 @@ export function isNodeSpecifier(spec: string): boolean {
   return spec.startsWith('node:') || NODE_BUILTINS.has(spec)
 }
 
-// Comments are removed first so a commented-out import is not reported. The `//` pattern skips `://`
-// so URLs inside strings survive.
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
-}
+// Comments are removed first so a commented-out import is not reported.
 
 // Runtime import specifiers. `import type` / `export type` are erased by the compiler, so like the CLI
 // (esbuild) they do not count. `line` is where the statement starts.

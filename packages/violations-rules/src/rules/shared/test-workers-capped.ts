@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { Rule, Violation } from '../types.js'
+import { stripComments } from './strip-comments.js'
 
 export type Config = Record<never, never>
 
@@ -66,7 +67,6 @@ async function readText(path: string): Promise<string | undefined> {
   }
 }
 
-const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 // The config file and the files it imports by relative path (shared presets).
 async function configCaps(path: string, cap: RegExp): Promise<boolean> {
