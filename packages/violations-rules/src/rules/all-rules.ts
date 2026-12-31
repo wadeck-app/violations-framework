@@ -3,6 +3,7 @@ export { rule as noFrench } from './shared/no-french.js'
 export { rule as partialImplFlag } from './shared/partial-impl-flag.js'
 export { rule as readmeSystemLength } from './shared/readme-system-length.js'
 export { rule as noDuplicateCode } from './shared/no-duplicate-code.js'
+export { rule as testWorkersCapped } from './shared/test-workers-capped.js'
 export { rule as noDeadSuppress } from './shared/no-dead-suppress.js'
 export { rule as noWorkspaceShadow } from './shared/no-workspace-shadow.js'
 export { rule as noOutOfRepoPath } from './shared/no-out-of-repo-path.js'
@@ -90,6 +91,7 @@ export type { Config as NoFrenchConfig } from './shared/no-french.js'
 export type { Config as PartialImplFlagConfig } from './shared/partial-impl-flag.js'
 export type { Config as ReadmeSystemLengthConfig } from './shared/readme-system-length.js'
 export type { Config as NoDuplicateCodeConfig } from './shared/no-duplicate-code.js'
+export type { Config as TestWorkersCappedConfig } from './shared/test-workers-capped.js'
 export type { Config as NoDeadSuppressConfig } from './shared/no-dead-suppress.js'
 export type { Config as NoWorkspaceShadowConfig } from './shared/no-workspace-shadow.js'
 export type { Config as NoOutOfRepoPathConfig } from './shared/no-out-of-repo-path.js'
@@ -177,6 +179,7 @@ import { rule as noFrench } from './shared/no-french.js'
 import { rule as partialImplFlag } from './shared/partial-impl-flag.js'
 import { rule as readmeSystemLength } from './shared/readme-system-length.js'
 import { rule as noDuplicateCode } from './shared/no-duplicate-code.js'
+import { rule as testWorkersCapped } from './shared/test-workers-capped.js'
 import { rule as noDeadSuppress } from './shared/no-dead-suppress.js'
 import { rule as noWorkspaceShadow } from './shared/no-workspace-shadow.js'
 import { rule as noOutOfRepoPath } from './shared/no-out-of-repo-path.js'
@@ -267,6 +270,7 @@ export const allRules: Rule<any>[] = [
   partialImplFlag,
   readmeSystemLength,
   noDuplicateCode,
+  testWorkersCapped,
   noDeadSuppress,
   noWorkspaceShadow,
   noOutOfRepoPath,

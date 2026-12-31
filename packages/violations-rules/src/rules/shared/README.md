@@ -14,6 +14,7 @@ Language-agnostic rules, active regardless of project language.
 - `no-uppercase-text.ts` - flags Tailwind `uppercase` and CSS `text-transform: uppercase`.
 - `no-workspace-shadow.ts` - flags workspace packages shadowed by npm copies in `node_modules`.
 - `partial-impl-flag.ts` - flags `PARTIAL IMPLEMENTATION` markers after line 5.
+- `test-workers-capped.ts` - flags test scripts with no cap on local workers.
 - `readme-system-length.ts` - flags README.md files above the line limit.
 
 Tests: `*.test.ts`.
