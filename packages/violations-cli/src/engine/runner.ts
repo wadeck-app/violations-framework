@@ -12,7 +12,6 @@ import type { Rule, RuleResult, ViolationsConfig, Violation, RuleOverride } from
 export interface RunOptions {
 	projectRoot: string
 	files?: string[]
-	staged?: boolean
 	overrideConfig?: ViolationsConfig
 	/**
 	 * Folder whose files are checked, when it is not the project itself (the export of a base ref). Config, local
@@ -325,16 +324,14 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 		  continue;
 		}
 		const r = await loadRule(ruleKey, projectRoot, cacheDir, manifestPath, frameworkVersion)
-		if (!r && discoveredKeys.has(ruleKey)) {
+		if (!r) {
 			throw new Error(
 				`[violations] ${ruleKey} failed to load (see warning above) or does not export a rule (expected 'export const rule' or 'export default').\n` +
-				`       Every file in .violations/rules/ is loaded as a rule. For a helper module, prefix its name with '_' (e.g. _helpers.ts).\n` +
+				`       Every file in .violations/rules/ or listed in config.ts rules is loaded as a rule. For a helper module, prefix its name with '_' (e.g. _helpers.ts).\n` +
 				`       To disable the rule instead, add to config.ts rules: '${ruleKey}': { $severity: false }`
 			)
 		}
-		if (r) {
-		  localRuleCache.set(ruleKey, r);
-		}
+		localRuleCache.set(ruleKey, r)
 	}
 	const activeRuleIds: string[] = [
 		...Object.entries(mergedRules)
@@ -343,6 +340,9 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 			.map(([ruleKey]) => ruleKey),
 		...[...localRuleCache.values()].map(r => r.id),
 	]
+
+	// A rule that crashed checked nothing: the run must fail, after every other rule had its turn.
+	const crashes: string[] = []
 
 	await Promise.all(
 		Object.entries(mergedRules).map(async ([ruleKey, override]) => {
@@ -394,7 +394,8 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 			// happened to use, and an absolute path handed in via --files (as
 			// opposed to one resolved relative to projectRoot by the CLI) can
 			// legitimately differ only in case while still being the same file.
-			if (options.files && options.files.length > 0) {
+			// An empty list means "no file to check", not "check everything".
+			if (options.files) {
 				const normalize = (f: string) => {
 					const slash = f.split('\\').join('/')
 					return process.platform === 'win32' ? slash.toLowerCase() : slash
@@ -426,8 +427,8 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 			try {
 				violations = await rule.check(walkedFiles, ruleConfig as never)
 			} catch (err) {
-				console.warn(`[violations] Rule ${rule.id} threw: ${String(err)}`)
-				violations = []
+				crashes.push(`  ${rule.id}: ${String(err)}`)
+				return
 			}
 
 			// Apply suppression
@@ -452,6 +453,14 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 			})
 		})
 	)
+
+	if (crashes.length > 0) {
+		const where = options.scanRoot === undefined ? '' : ' on the base tree'
+		throw new Error(
+			`[violations] ${crashes.length} rule${crashes.length === 1 ? '' : 's'} crashed${where}, so the check is incomplete:\n${crashes.sort().join('\n')}\n` +
+			`       Fix the cause above, or disable the rule in .violations/config.ts rules: '<id>': { $severity: false }`
+		)
+	}
 
 	return results
 }

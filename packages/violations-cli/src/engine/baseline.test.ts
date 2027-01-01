@@ -93,6 +93,35 @@ export const rule = {
 		})
 	})
 
+	it('check --staged scans the staged files only, and nothing when nothing is staged', () => {
+		withRepo((dir, check) => {
+			const nothing = check('--staged')
+			assert.equal(nothing.code, 0, nothing.output)
+			assert.match(nothing.output, /0 files checked/)
+			writeFileSync(join(dir, 'src', 'staged.txt'), 'BAD staged\n')
+			writeFileSync(join(dir, 'src', 'unstaged.txt'), 'BAD unstaged\n')
+			execFileSync('git', ['add', 'src/staged.txt'], { cwd: dir, stdio: 'pipe', windowsHide: true })
+			const result = check('--staged')
+			assert.equal(result.code, 1, result.output)
+			assert.match(result.output, /staged\.txt/)
+			assert.doesNotMatch(result.output, /unstaged\.txt|src\/a\.txt/)
+		})
+	})
+
+	it('fails the check when a rule crashes, naming the rule and the way out', () => {
+		withRepo((dir, check) => {
+			writeFileSync(join(dir, '.violations', 'rules', 'boom.js'), `export const rule = {
+  id: 'local/boom', tags: 'shared', defaultScope: ['src/**'], defaultSeverity: 'info',
+  async check() { throw new Error('kaboom') },
+}
+`)
+			const result = check('--json')
+			assert.equal(result.code, 1, result.output)
+			assert.match(result.output, /local\/boom: Error: kaboom/)
+			assert.match(result.output, /\$severity: false/)
+		})
+	})
+
 	it('fails with an actionable message on an unknown ref, and rejects --files', () => {
 		withRepo((_dir, check) => {
 			const unknown = check('--base', 'origin/nope')

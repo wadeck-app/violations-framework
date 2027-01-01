@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises'
 import { existsSync, realpathSync } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { join, dirname, resolve, extname, basename } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { UpdateManager } from '@wadeck-app/shared-cli'
@@ -83,7 +83,8 @@ Usage:
                                         Exit code = number of new findings, with or without
                                         --json (--fail-on works as usual, default warning).
                                         Not combinable with --files or --staged.
-                              --staged: only git-staged files (git diff --cached)
+                              --staged: only git-staged files (git diff --cached), read
+                                        from the working tree; nothing staged checks nothing
                               --files:  file paths to check - comma-separated
                                         ("a,b"), space-separated ("a" "b"), or
                                         repeated (--files a --files b). Relative
@@ -127,7 +128,7 @@ Check output format (one line per violation):
 
 Exit codes:
   0   ok (no gating findings; always 0 with --json unless --fail-on is given)
-  1   error (config/runtime failure) - also what exactly 1 gating finding returns,
+  1   error (config/runtime failure, or a rule that crashed) - also what exactly 1 gating finding returns,
       so with --json read the JSON on stdout (printed only when the run completed)
   N   number of gating findings found by check (min 1, max 254)
 
@@ -221,6 +222,23 @@ async function buildDefaultConfig(projectRoot: string): Promise<ViolationsConfig
 	}
 }
 
+// Files added, copied, modified or renamed in the index, relative to the project root.
+function stagedFiles(projectRoot: string): string[] {
+	try {
+		const out = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '--relative', '-z'], {
+			cwd: projectRoot,
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'pipe'],
+			windowsHide: true,
+		})
+		// A staged file can since have been deleted from the working tree.
+		return out.split('\0').filter((file) => file !== '' && existsSync(resolve(projectRoot, file)))
+	} catch (err) {
+		console.error(`Error: --staged needs git and a git repository at ${projectRoot}: ${(err as Error).message}`)
+		process.exit(1)
+	}
+}
+
 async function cmdCheck(args: string[]): Promise<void> {
 	const projectRoot = getProjectRoot()
 	const dotViolationsDir = getDotViolationsDir(projectRoot)
@@ -296,6 +314,14 @@ async function cmdCheck(args: string[]): Promise<void> {
 		process.exit(1)
 	}
 
+	if (staged) {
+		if (files) {
+			console.error('Error: --staged and --files cannot be combined')
+			process.exit(1)
+		}
+		files = stagedFiles(projectRoot)
+	}
+
 	if (files && files.length > 0) {
 		const resolved: string[] = []
 		const missing: string[] = []
@@ -332,7 +358,7 @@ async function cmdCheck(args: string[]): Promise<void> {
 
 	let results: Awaited<ReturnType<typeof run>>
 	if (base === undefined) {
-		results = await run({ projectRoot, staged, files, overrideConfig })
+		results = await run({ projectRoot, files, overrideConfig })
 	} else {
 		// Exported first: a bad ref fails before the (long) scan.
 		const tree = exportBaseTree(projectRoot, base)
