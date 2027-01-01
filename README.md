@@ -29,6 +29,7 @@ violations <command> [options]
 | Command | Description |
 |---------|-------------|
 | `check [--staged] [--files a,b,c] [--json] [--fail-on error\|warning\|info]` | Run all active rules; exit code = number of error/warning findings (infos never fail unless `--fail-on info`). `--json` prints `{ findings, errors, warnings, infos }` and exits 0 unless `--fail-on` is given |
+| `check --base <ref> [--json] [--fail-on ...]` | Report only findings `<ref>` does not have (merge gate, e.g. `--base origin/main`); exit code = number of new error/warning findings, also with `--json`. Shifted lines and renames are not new; a missing ref fails |
 | `test [--local] [--rule <id>]` | Run rule unit tests |
 | `rules list [--tag <tag>]` | List available rules |
 | `rules info <id>` | Show rule details |

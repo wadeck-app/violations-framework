@@ -14,6 +14,11 @@ export interface RunOptions {
 	files?: string[]
 	staged?: boolean
 	overrideConfig?: ViolationsConfig
+	/**
+	 * Folder whose files are checked, when it is not the project itself (the export of a base ref). Config, local
+	 * and package rules still come from projectRoot, and the activation notices are not printed again.
+	 */
+	scanRoot?: string
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -235,6 +240,12 @@ function stripMetaFields(override: RuleOverride): Record<string, unknown> {
 
 export async function run(options: RunOptions): Promise<RuleResult[]> {
 	const { projectRoot } = options
+	const scanRoot = options.scanRoot ?? projectRoot
+	const notice = (text: string): void => {
+		if (options.scanRoot === undefined) {
+			process.stderr.write(text)
+		}
+	}
 	const frameworkVersion = await getFrameworkVersion()
 	const config = options.overrideConfig ?? await loadConfig(projectRoot, frameworkVersion)
 	const cacheDir = join(projectRoot, '.violations', '.cache')
@@ -251,13 +262,13 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 	const projectTags = new Set(config.projectTags ?? [])
 	if (!projectTags.has('dsl') && await hasDslDependency(projectRoot)) {
 		projectTags.add('dsl')
-		process.stderr.write(
+		notice(
 			'[auto] @wadeck-app/dsl-* dependency detected - activating \'dsl\' tag rules automatically.\n' +
 			'       Add \'dsl\' to projectTags in .violations/config.ts to make this explicit.\n'
 		)
 	}
 	if (projectTags.size === 0) {
-		process.stderr.write(
+		notice(
 			'[warn] projectTags is empty - only shared rules will activate automatically.\n' +
 			'       Add tags to your .violations/config.ts (e.g. projectTags: [\'ts\', \'react\']).\n' +
 			'       Run: violations rules list  to see available tags.\n'
@@ -295,7 +306,7 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 	// $severity: false) takes priority. A missing SDK is an error (see loadPackageRule), not a silent skip.
 	if (!(APP_CORE_SDK_RULE_KEY in rulesConfig) && await hasAppModule(projectRoot, config.globalExclude ?? [])) {
 		mergedRules[APP_CORE_SDK_RULE_KEY] = true
-		process.stderr.write(
+		notice(
 			'[auto] app-module-* detected - activating the manifest schema rule of @wadeck-app/app-core-sdk automatically.\n' +
 			`       Disable with rules: '${APP_CORE_SDK_RULE_KEY}': { $severity: false } in .violations/config.ts.\n`
 		)
@@ -366,7 +377,7 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 			]
 
 			// Walk project root
-			let walkedFiles = await walk(projectRoot, {
+			let walkedFiles = await walk(scanRoot, {
 				extensions: [],
 				excludeGlobs: excludePatterns,
 			})
@@ -374,7 +385,7 @@ export async function run(options: RunOptions): Promise<RuleResult[]> {
 			// Filter by scope (relative paths)
 			const isInScope = picomatch(scopePatterns)
 			walkedFiles = walkedFiles.filter(absPath => {
-				const rel = absPath.replace(projectRoot.split('\\').join('/') + '/', '').replace(/^\//, '')
+				const rel = absPath.replace(scanRoot.split('\\').join('/') + '/', '').replace(/^\//, '')
 				return isInScope(rel)
 			})
 

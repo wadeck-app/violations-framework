@@ -13,6 +13,7 @@ import { loadUserConfig } from './config.js'
 import { VERSION } from './version.js'
 import { isReleaseVersion, devBuildRefusalMessage } from '@wadeck-app/shared-cli/ReleaseVersion'
 import { run } from './engine/runner.js'
+import { exportBaseTree, onlyNewFindings } from './engine/baseline.js'
 import { writeReports } from './reporting/report.js'
 import { compileIfNeeded, typeCheck } from './engine/compiler.js'
 import { selfCheck } from './selfCheck.js'
@@ -70,7 +71,18 @@ Concepts:
 
 Usage:
   violations check [--staged] [--files <path> [<path> ...]] [--json] [--fail-on <severity>]
+  violations check --base <ref> [--json] [--fail-on <severity>]
                               Scan files against all enabled rules
+                              --base:   report only the findings that <ref> does not have
+                                        (the gate for a merge: "--base origin/main"). The
+                                        current config and rules are applied to both sides.
+                                        A finding is the same one when rule, file (renames
+                                        followed), message and the text of its line match,
+                                        so shifted lines are not new; editing the offending
+                                        line makes it new. Git-ignored files are left out.
+                                        Exit code = number of new findings, with or without
+                                        --json (--fail-on works as usual, default warning).
+                                        Not combinable with --files or --staged.
                               --staged: only git-staged files (git diff --cached)
                               --files:  file paths to check - comma-separated
                                         ("a,b"), space-separated ("a" "b"), or
@@ -220,12 +232,24 @@ async function cmdCheck(args: string[]): Promise<void> {
 	let files: string[] | undefined
 	let json = false
 	let failOn: Severity | undefined
+	let base: string | undefined
 
 	for (let i = 0; i < args.length; i++) {
 		if (args[i] === '--staged') {
 			staged = true
 		} else if (args[i] === '--json') {
 			json = true
+		} else if (args[i] === '--base' || args[i]?.startsWith('--base=')) {
+			const value = args[i]!.startsWith('--base=') ? args[i]!.slice('--base='.length) : args[++i]
+			if (!value || value.startsWith('-')) {
+				console.error('Error: --base expects a git ref, for example --base origin/main')
+				process.exit(1)
+			}
+			if (base !== undefined && base !== value) {
+				console.error(`Error: --base given twice with different values ("${base}" and "${value}")`)
+				process.exit(1)
+			}
+			base = value
 		} else if (args[i] === '--fail-on' || args[i]?.startsWith('--fail-on=')) {
 			const value = args[i].startsWith('--fail-on=') ? args[i].slice('--fail-on='.length) : args[++i]
 			if (value === undefined || !isSeverity(value)) {
@@ -267,6 +291,11 @@ async function cmdCheck(args: string[]): Promise<void> {
 		}
 	}
 
+	if (base !== undefined && (staged || files)) {
+		console.error('Error: --base compares the whole project and cannot be combined with --files or --staged')
+		process.exit(1)
+	}
+
 	if (files && files.length > 0) {
 		const resolved: string[] = []
 		const missing: string[] = []
@@ -301,13 +330,30 @@ async function cmdCheck(args: string[]): Promise<void> {
 		)
 	}
 
-	const results = await run({ projectRoot, staged, files, overrideConfig })
+	let results: Awaited<ReturnType<typeof run>>
+	if (base === undefined) {
+		results = await run({ projectRoot, staged, files, overrideConfig })
+	} else {
+		// Exported first: a bad ref fails before the (long) scan.
+		const tree = exportBaseTree(projectRoot, base)
+		try {
+			const head = await run({ projectRoot, overrideConfig })
+			// Some rules resolve paths against the current directory.
+			process.chdir(tree.root)
+			const before = await run({ projectRoot, overrideConfig, scanRoot: tree.root })
+			process.chdir(projectRoot)
+			results = onlyNewFindings(head, before, projectRoot, tree)
+		} finally {
+			process.chdir(projectRoot)
+			tree.cleanup()
+		}
+	}
 	await writeReports(dotViolationsDir, results)
 
 	const report = buildReport(results)
 	// Text mode gates on errors and warnings by default so info-only findings never fail a run.
 	// --json gates on nothing by default: the caller reads the JSON.
-	const effectiveFailOn: Severity | undefined = failOn ?? (json ? undefined : 'warning')
+	const effectiveFailOn: Severity | undefined = failOn ?? (json && base === undefined ? undefined : 'warning')
 
 	if (json) {
 		// Exit from the write callback: process.exit() right after a large piped write can truncate the JSON.
@@ -333,8 +379,11 @@ async function cmdCheck(args: string[]): Promise<void> {
 	// omitted there to avoid noise.
 	const filesSuffix = files ? ` (${files.length} file${files.length === 1 ? '' : 's'} checked)` : ''
 
+	const newLabel = base === undefined ? '' : 'new '
+	const baseSuffix = base === undefined ? '' : ` compared with ${base}`
+
 	if (totalViolations === 0) {
-		console.log(`[ok] 0 violations${filesSuffix}`)
+		console.log(`[ok] 0 ${newLabel}violations${baseSuffix}${filesSuffix}`)
 	} else {
 		const parts: string[] = []
 		if (errors > 0) {
@@ -348,7 +397,7 @@ async function cmdCheck(args: string[]): Promise<void> {
 		  parts.push(`${rest} info`);
 		}
 		const breakdown = parts.length > 0 ? `  (${parts.join(', ')})` : ''
-		console.log(`${totalViolations} violation${totalViolations === 1 ? '' : 's'}${breakdown}${filesSuffix}`)
+		console.log(`${totalViolations} ${newLabel}violation${totalViolations === 1 ? '' : 's'}${baseSuffix}${breakdown}${filesSuffix}`)
 	}
 
 	// Make the gate explicit: infos are printed but silently not failing would surprise a CI author.

@@ -29,6 +29,7 @@ Concept -> path. Per-folder detail: the `README.md` in each folder.
 | Compile local `.ts` rules and config (TS compiler API, cache) | `packages/violations-cli/src/engine/compiler.ts` |
 | File walking, globs | `packages/violations-cli/src/engine/walk.ts` |
 | Suppress comments (3 styles) | `packages/violations-cli/src/engine/suppress.ts` |
+| Gate on new findings only (`check --base`) | `packages/violations-cli/src/engine/baseline.ts` |
 | `--fail-on`, exit code, JSON report | `packages/violations-cli/src/reporting/check-report.ts` |
 | `.violations/.reports/` files | `packages/violations-cli/src/reporting/report.ts` |
 | Self-update (`violations update`, `cli update`) | `cli.ts` (`runForegroundUpdate`) + `src/updater/` |
