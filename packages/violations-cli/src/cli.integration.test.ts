@@ -1,10 +1,11 @@
 import { after, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { COMMAND_HELP } from './help.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CLI_PATH = join(__dirname, '..', 'dist', 'cli.js')
@@ -73,6 +74,23 @@ function runCli(
 }
 
 describe('violations CLI integration', () => {
+
+	for (const [path, help] of Object.entries(COMMAND_HELP)) {
+		it(`${path} --help prints its help, exits 0 and runs nothing`, async () => {
+			const cwd = mkdtempSync(join(tmpdir(), 'violations-help-'))
+			try {
+				const { code, stdout, stderr } = await runCli([...path.split(' '), '--help'], undefined, cwd)
+				assert.equal(code, 0, stderr)
+				assert.equal(stdout, help)
+				for (const section of ['Usage:', 'Options:', 'Example:', 'When to use:']) assert.ok(stdout.includes(section), `missing "${section}"`)
+				// A command that ran would have warned about the missing config or written into .violations/.
+				assert.equal(stderr, '')
+				assert.deepEqual(readdirSync(cwd), [])
+			} finally {
+				rmSync(cwd, { recursive: true, force: true })
+			}
+		})
+	}
 
 	it('rules info prints the details of a known rule id', async () => {
 		const { code, stdout } = await runCli(['rules', 'info', 'queue-sdk/no-off-outside-tests'])

@@ -44,4 +44,4 @@ Concept -> path. Per-folder detail: the `README.md` in each folder.
 ## Where new code goes
 
 - New rule: `packages/violations-rules/src/rules/<tag>/<id>.ts` + test + export in `all-rules.ts` (see `CLAUDE.md`).
-- New CLI command: handler in `cli.ts`; logic that runs rules goes in `engine/`, output in `reporting/`.
+- New CLI command: handler in `cli.ts`, `--help` text in `help.ts`; logic that runs rules goes in `engine/`, output in `reporting/`.

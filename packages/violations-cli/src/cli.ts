@@ -17,42 +17,11 @@ import { exportBaseTree, onlyNewFindings } from './engine/baseline.js'
 import { writeReports } from './reporting/report.js'
 import { compileIfNeeded, typeCheck } from './engine/compiler.js'
 import { selfCheck } from './selfCheck.js'
+import { COMMAND_HELP, GROUP_HELP, type CommandPath } from './help.js'
 import type { RuleResult, Severity, ViolationsConfig } from '@wadeck-app/violations-rules'
 import { buildReport, exitCodeFor, FAIL_ON_VALUES, isSeverity } from './reporting/check-report.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-
-// ---------------------------------------------------------------------------
-// Help constants
-// ---------------------------------------------------------------------------
-
-const RULES_GROUP_HELP = `violations rules - manage violation rules
-
-Usage:
-  violations rules list [--tag <tag>]
-  violations rules info <id>
-  violations rules create <name> --lang ts|js
-`
-
-const CONFIG_GROUP_HELP = `violations config - manage project configuration
-
-Usage:
-  violations config validate
-`
-
-const CACHE_GROUP_HELP = `violations cache - manage compilation cache
-
-Usage:
-  violations cache clear
-`
-
-const CLI_GROUP_HELP = `violations cli - CLI tooling commands
-
-Usage:
-  violations cli self-check
-  violations cli update
-  violations cli logs [-f/--follow]
-`
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -74,32 +43,10 @@ Usage:
   violations check --base <ref> [--json] [--fail-on <severity>]
                               Scan files against all enabled rules
                               --base:   report only the findings that <ref> does not have
-                                        (the gate for a merge: "--base origin/main"). The
-                                        current config and rules are applied to both sides.
-                                        A finding is the same one when rule, file (renames
-                                        followed), message and the text of its line match,
-                                        so shifted lines are not new; editing the offending
-                                        line makes it new. Git-ignored files are left out.
-                                        Exit code = number of new findings, with or without
-                                        --json (--fail-on works as usual, default warning).
-                                        Not combinable with --files or --staged.
-                              --staged: only git-staged files (git diff --cached), read
-                                        from the working tree; nothing staged checks nothing
-                              --files:  file paths to check - comma-separated
-                                        ("a,b"), space-separated ("a" "b"), or
-                                        repeated (--files a --files b). Relative
-                                        paths resolve against the project root.
-                                        Any path that does not exist errors out
-                                        instead of silently checking 0 files.
-                              --json:   print one JSON object on stdout instead of text:
-                                        { findings: [{ file, line, ruleId, severity,
-                                        message }], errors, warnings, infos }.
-                                        Exits 0 whenever the run completed, whatever
-                                        the findings; gate with --fail-on.
-                              --fail-on <error|warning|info>: exit with the number of
-                                        findings at that severity or worse (max 254).
-                                        Default: "warning" without --json (errors and
-                                        warnings gate, infos do not), none with --json.
+                              --staged: only git-staged files
+                              --files:  only these files
+                              --json:   machine-readable output
+                              --fail-on <error|warning|info>: gating severity
 
   violations test [--rule <id>] [--local]
                               Run rule unit tests
@@ -131,6 +78,9 @@ Exit codes:
   1   error (config/runtime failure, or a rule that crashed) - also what exactly 1 gating finding returns,
       so with --json read the JSON on stdout (printed only when the run completed)
   N   number of gating findings found by check (min 1, max 254)
+
+Every command answers --help (options, example, when to use it):
+  e.g.  violations check --help
 
 Environment variables:
   VIOLATIONS_CONFIG_DIR   Override config directory (default: ~/.config/violations)
@@ -968,6 +918,11 @@ async function main(): Promise<void> {
 		await cliUpdateCommand(updaterPath, '@wadeck-app/violations-cli', { rawArgs })
 	}
 
+	const runLogs = async (args: string[], name: string): Promise<void> => {
+		warnUnknownArgs(args, ['--follow', '-f'], name)
+		await cliLogsCommand(ConfigDir.get('violations'), { follow: args.includes('--follow') || args.includes('-f') })
+	}
+
 	if (argv[0] === '--version' || argv[0] === '-V') {
 		console.log(VERSION)
 		process.exit(0)
@@ -978,81 +933,52 @@ async function main(): Promise<void> {
 		process.exit(0)
 	}
 
+	// Typed by CommandPath: adding a command requires its --help text in help.ts, and vice versa.
+	const handlers: Record<CommandPath, (args: string[]) => Promise<void>> = {
+		check: cmdCheck,
+		test: cmdTest,
+		'rules list': cmdRulesList,
+		'rules info': (args) => cmdRulesInfo(args[0]),
+		'rules create': (args) => cmdRulesCreate(args[0], args.slice(1)),
+		'config validate': () => cmdConfigValidate(),
+		'cache clear': () => cmdCacheClear(),
+		update: runForegroundUpdate,
+		'cli update': runForegroundUpdate,
+		logs: (args) => runLogs(args, 'violations logs'),
+		'cli logs': (args) => runLogs(args, 'violations cli logs'),
+		'cli version': async (args) => {
+			warnUnknownArgs(args, [], 'violations cli version')
+			const channel = readChannelFromConfig(ConfigDir.get('violations'))
+			await cliVersionCommand('@wadeck-app/violations-cli', VERSION, channel)
+		},
+		'cli self-check': async (args) => {
+			warnUnknownArgs(args, [], 'violations cli self-check')
+			await cmdCliSelfCheck()
+		},
+	}
+	const isCommand = (path: string): path is CommandPath => Object.hasOwn(handlers, path)
+
 	const command = argv[0]
-	const rest = argv.slice(1)
+	const twoWords = argv.slice(0, 2).join(' ')
+	const path = isCommand(twoWords) ? twoWords : isCommand(command) ? command : undefined
+	const wantsHelp = argv.includes('--help') || argv.includes('-h')
+
+	// Help is answered before any handler runs: --help must never start a check or an update.
+	if (wantsHelp && path !== undefined) {
+		process.stdout.write(COMMAND_HELP[path])
+		process.exit(0)
+	}
+	if (Object.hasOwn(GROUP_HELP, command) && (argv[1] === '--help' || argv[1] === '-h')) {
+		process.stdout.write(GROUP_HELP[command])
+		process.exit(0)
+	}
 
 	try {
-		if (command === 'check') {
-			await cmdCheck(rest)
-		} else if (command === 'test') {
-			await cmdTest(rest)
-		} else if (command === 'rules') {
-			const sub = rest[0]
-			const subRest = rest.slice(1)
-			if (sub === '--help' || sub === '-h') {
-				process.stdout.write(RULES_GROUP_HELP)
-				process.exit(0)
-			} else if (sub === 'list') {
-				await cmdRulesList(subRest)
-			} else if (sub === 'info') {
-				await cmdRulesInfo(subRest[0])
-			} else if (sub === 'create') {
-				await cmdRulesCreate(subRest[0], subRest.slice(1))
-			} else {
-				process.stderr.write(`[fail] Unknown subcommand: rules ${sub ?? ''}\nRun: violations rules --help\n`)
-				process.exit(1)
-			}
-		} else if (command === 'config') {
-			const sub = rest[0]
-			if (sub === '--help' || sub === '-h') {
-				process.stdout.write(CONFIG_GROUP_HELP)
-				process.exit(0)
-			} else if (sub === 'validate') {
-				await cmdConfigValidate()
-			} else {
-				process.stderr.write(`[fail] Unknown subcommand: config ${sub ?? ''}\nRun: violations config --help\n`)
-				process.exit(1)
-			}
-		} else if (command === 'cache') {
-			const sub = rest[0]
-			if (sub === '--help' || sub === '-h') {
-				process.stdout.write(CACHE_GROUP_HELP)
-				process.exit(0)
-			} else if (sub === 'clear') {
-				await cmdCacheClear()
-			} else {
-				process.stderr.write(`[fail] Unknown subcommand: cache ${sub ?? ''}\nRun: violations cache --help\n`)
-				process.exit(1)
-			}
-		} else if (command === 'update') {
-			// Top-level alias for `violations cli update`
-			await runForegroundUpdate(rest)
-		} else if (command === 'logs') {
-			// Top-level alias for `violations cli logs`
-			warnUnknownArgs(rest, ['--follow', '-f'], 'violations logs')
-			await cliLogsCommand(ConfigDir.get('violations'), { follow: rest.includes('--follow') || rest.includes('-f') })
-		} else if (command === 'cli') {
-			const sub = rest[0]
-			if (sub === '--help' || sub === '-h') {
-				process.stdout.write(CLI_GROUP_HELP)
-				process.exit(0)
-			} else if (sub === 'version') {
-				warnUnknownArgs(rest.slice(1), [], 'violations cli version')
-				const channel = readChannelFromConfig(ConfigDir.get('violations'))
-				await cliVersionCommand('@wadeck-app/violations-cli', VERSION, channel)
-			} else if (sub === 'self-check') {
-				warnUnknownArgs(rest.slice(1), [], 'violations cli self-check')
-				await cmdCliSelfCheck()
-			} else if (sub === 'update') {
-				await runForegroundUpdate(rest.slice(1))
-			} else if (sub === 'logs') {
-				const subArgs = rest.slice(1)
-				warnUnknownArgs(subArgs, ['--follow', '-f'], 'violations cli logs')
-				await cliLogsCommand(ConfigDir.get('violations'), { follow: subArgs.includes('--follow') || subArgs.includes('-f') })
-			} else {
-				process.stderr.write(`[fail] Unknown subcommand: cli ${sub ?? ''}\nRun: violations cli --help\n`)
-				process.exit(1)
-			}
+		if (path !== undefined) {
+			await handlers[path](argv.slice(path.split(' ').length))
+		} else if (Object.hasOwn(GROUP_HELP, command)) {
+			process.stderr.write(`[fail] Unknown subcommand: ${command} ${argv[1] ?? ''}\nRun: violations ${command} --help\n`)
+			process.exit(1)
 		} else {
 			process.stderr.write(`[fail] Unknown command: ${command}\nRun: violations --help\n`)
 			process.exit(1)
